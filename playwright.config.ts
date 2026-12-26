@@ -28,6 +28,7 @@ export default defineConfig({
 
   use: {
     baseURL: 'https://www.saucedemo.com',
+    headless: true,
     actionTimeout: 10_000,
     navigationTimeout: 15_000,
     screenshot: 'on',
