@@ -5,17 +5,53 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  schedule:
+    # Nightly regression run at 02:00 UTC
+    - cron: '0 2 * * *'
   workflow_dispatch:
+    inputs:
+      browser:
+        description: 'Browser to run tests on'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - chromium
+          - firefox
+          - webkit
+      suite:
+        description: 'Test suite tag filter'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - '@smoke'
+          - '@regression'
+          - '@auth'
+          - '@inventory'
+          - '@cart'
+          - '@checkout'
+          - '@tabs'
+          - '@screenshots'
+          - '@quality'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    name: Run Playwright E2E Suite (${{ matrix.project }})
-    timeout-minutes: 30
+  typecheck:
+    name: Typecheck & Matrix Setup
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [chromium, firefox]
+    timeout-minutes: 10
+    outputs:
+      browsers: ${{ steps.set-matrix.outputs.browsers }}
+      grep-args: ${{ steps.set-matrix.outputs.grep-args }}
 
     steps:
       - name: Checkout repository
@@ -30,22 +66,112 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Playwright browser (${{ matrix.project }})
-        run: npx playwright install --with-deps ${{ matrix.project }}
-
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
-      - name: Run Playwright tests (${{ matrix.project }})
-        run: npx playwright test --project=${{ matrix.project }}
+      - name: Resolve test matrix and filters
+        id: set-matrix
+        shell: bash
+        env:
+          INPUT_BROWSER: ${{ inputs.browser || 'all' }}
+          INPUT_SUITE: ${{ inputs.suite || 'all' }}
+        run: |
+          if [ "$INPUT_BROWSER" = "all" ] || [ -z "$INPUT_BROWSER" ]; then
+            echo 'browsers=["chromium","firefox","webkit"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "browsers=[\"$INPUT_BROWSER\"]" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$INPUT_SUITE" = "all" ] || [ -z "$INPUT_SUITE" ]; then
+            echo "grep-args=" >> "$GITHUB_OUTPUT"
+          else
+            echo "grep-args=--grep $INPUT_SUITE" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Playwright E2E (${{ matrix.browser }})
+    needs: typecheck
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(needs.typecheck.outputs.browsers) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright browser (${{ matrix.browser }})
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Install Playwright OS dependencies (${{ matrix.browser }})
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps ${{ matrix.browser }}
+
+      - name: Run Playwright tests (${{ matrix.browser }})
+        env:
+          GREP_ARGS: ${{ needs.typecheck.outputs.grep-args }}
+        run: |
+          if [ -n "$GREP_ARGS" ]; then
+            npx playwright test --project=${{ matrix.browser }} $GREP_ARGS
+          else
+            npx playwright test --project=${{ matrix.browser }}
+          fi
+
+      - name: Publish job summary
+        if: always()
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          if [ ! -f test-results/results.json ]; then
+            echo "### Playwright (${BROWSER}): no results.json found" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync("test-results/results.json", "utf8"));
+            const s = data.stats || {};
+            const durationSec = ((s.duration || 0) / 1000).toFixed(1);
+            const lines = [
+              `### Playwright E2E Summary (${process.env.BROWSER})`,
+              "",
+              "| Metric | Count |",
+              "| :--- | ---: |",
+              `| Passed | ${s.expected ?? 0} |`,
+              `| Failed | ${s.unexpected ?? 0} |`,
+              `| Flaky | ${s.flaky ?? 0} |`,
+              `| Skipped | ${s.skipped ?? 0} |`,
+              `| Duration | ${durationSec}s |`,
+              ""
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"));
+          '
 
       - name: Upload Playwright HTML report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-report-${{ matrix.browser }}
           path: |
             playwright-report/
             test-results/
           retention-days: 14
-
