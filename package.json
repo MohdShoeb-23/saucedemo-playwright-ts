@@ -1,0 +1,36 @@
+{
+  "name": "saucedemo-playwright-ts",
+  "version": "1.0.0",
+  "description": "UI Test Automation Framework for SauceDemo using Playwright, TypeScript, and the Page Object Model (POM) with step-by-step HTML reporting.",
+  "scripts": {
+    "test": "playwright test",
+    "test:chromium": "playwright test --project=chromium",
+    "test:firefox": "playwright test --project=firefox",
+    "test:webkit": "playwright test --project=webkit",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:regression": "playwright test --grep @regression",
+    "test:headed": "playwright test --project=chromium --headed",
+    "test:ui": "playwright test --ui",
+    "test:debug": "playwright test --debug",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "playwright",
+    "typescript",
+    "qa-automation",
+    "page-object-model",
+    "pom",
+    "e2e-testing",
+    "saucedemo",
+    "test-automation"
+  ],
+  "author": "MohdShoeb-23",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}
+
