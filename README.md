@@ -1,5 +1,7 @@
 # SauceDemo UI Test Automation — Playwright + TypeScript (POM)
 
+[![Playwright Tests](https://github.com/MohdShoeb-23/saucedemo-playwright-ts/actions/workflows/playwright.yml/badge.svg)](https://github.com/MohdShoeb-23/saucedemo-playwright-ts/actions/workflows/playwright.yml)
+
 A portfolio-grade **End-to-End UI Automation Framework** targeting [SauceDemo](https://www.saucedemo.com), built with **Playwright**, **TypeScript**, and the **Page Object Model (POM)**.
 
 Every Page Object method is wrapped in `test.step(...)` and supports screenshot attachments so the **Playwright HTML Report** reads clearly step-by-step by Page Object class and method name (e.g., `LoginPage.login("standard_user")`, `InventoryPage.addProductToCart(...)`, `CheckoutPage.assertPriceBreakdown(...)`).
@@ -107,6 +109,21 @@ Inside the HTML report, expand any test case to see:
 - Step-by-step **Page Object method calls** (e.g., `LoginPage.login(...)` → `InventoryPage.sortBy("hilo")` → `CheckoutPage.assertPriceBreakdown(...)`)
 - Attached **full-page, element, and masked screenshots**
 - Traces and videos automatically retained on failure
+
+---
+
+## CI/CD (GitHub Actions)
+
+Tests run automatically on GitHub's cloud runners via [`.github/workflows/playwright.yml`](.github/workflows/playwright.yml):
+
+- **Triggers:**
+  - `push` and `pull_request` to `main` / `master`
+  - **Nightly schedule:** daily at `02:00 UTC`
+  - **Manual run (`workflow_dispatch`):** choose a browser (`all`, `chromium`, `firefox`, `webkit`) and suite tag (`all`, `@smoke`, `@regression`, `@auth`, etc.)
+- **Pipeline stages:**
+  1. `typecheck`: runs `npm run typecheck` once and resolves the browser matrix & tag filter
+  2. `test`: runs the Playwright suite across the matrix with cached browser binaries (`~/.cache/ms-playwright`), inline GitHub PR annotations (`github` reporter), and a Markdown summary in **Job Summary**
+- **Artifacts:** Uploads `playwright-report-<browser>` (`playwright-report/` + `test-results/`) for 14 days on every run (`if: always()`).
 
 ---
 
